@@ -5,6 +5,7 @@ import android.util.Log
 import com.droiddeck.launcher.core.SessionPart
 import com.droiddeck.launcher.hud.BottomHudPresence
 import com.droiddeck.launcher.hud.DroidDeckHudHost
+import com.droiddeck.launcher.power.GpuPressureCache
 import com.droiddeck.launcher.runtime.LinuxRuntime
 import java.io.File
 import java.io.RandomAccessFile
@@ -20,6 +21,7 @@ class GpuStatsComponent(val dir: File, private val root: File) : SessionPart() {
     private var cycleClock: KgslClock.Sampler? = null
     private var loadWanted = false
     private var clockWanted = false
+    private val governorLoad = GpuPressureCache()
 
     private class Feed(
         val file: File, val source: String, val read: () -> Long?, val format: String, val percent: Boolean = false,
@@ -33,6 +35,8 @@ class GpuStatsComponent(val dir: File, private val root: File) : SessionPart() {
     }
 
     fun prepare(): Boolean {
+        governorLoad.clear()
+        if (activeGovernorLoad === governorLoad) activeGovernorLoad = null
         sources = ""
         KgslBusy.status = "not tried"
         KgslClock.status = "not tried"
@@ -61,6 +65,7 @@ class GpuStatsComponent(val dir: File, private val root: File) : SessionPart() {
             createMissing(feeds.map { it.file })
             describeSources()
             Log.i(TAG, "hud: kgsl stats from the session's own: $sources")
+            activeGovernorLoad = governorLoad
             true
         } catch (e: Exception) {
             Log.w(TAG, "hud: could not stand in for kgsl stats: $e")
@@ -91,7 +96,15 @@ class GpuStatsComponent(val dir: File, private val root: File) : SessionPart() {
         val values = HashMap<() -> Long?, Long?>()
         for (feed in feeds) {
             if (feed.read !in values) values[feed.read] = feed.read()
-            values[feed.read]?.let { write(feed, it) }
+            values[feed.read]?.let { value ->
+                write(feed, value)
+                // Only whole-GPU sources; partial Vulkan timing is not a reliable global busy share.
+                if (feed.file.name == "gpu_busy_percentage" &&
+                    (feed.source == GPUBUSY || feed.source in LOAD_SOURCES ||
+                        (feed.source == LAYER_SOURCE && memstoreLoad?.working == true))) {
+                    governorLoad.record(value, SystemClock.elapsedRealtime())
+                }
+            }
         }
         memstoreLoad?.let { load ->
             val state = when {
@@ -131,6 +144,8 @@ class GpuStatsComponent(val dir: File, private val root: File) : SessionPart() {
     }
 
     override fun stop() {
+        if (activeGovernorLoad === governorLoad) activeGovernorLoad = null
+        governorLoad.clear()
         running = false
         thread?.interrupt()
         thread = null
@@ -344,6 +359,11 @@ class GpuStatsComponent(val dir: File, private val root: File) : SessionPart() {
         private val PASSTHROUGH_FILES = listOf("gpu_model", "gpu_chipid")
         const val GUEST_LOAD_DIR = "/run/droiddeck-hud/gpu-load"
         private const val LAYER_SOURCE = "Vulkan timing: games ($GUEST_LOAD_DIR) + DroidDeck compositor"
+
+        @Volatile private var activeGovernorLoad: GpuPressureCache? = null
+
+        internal fun governorPressure(): Double? =
+            activeGovernorLoad?.pressure(SystemClock.elapsedRealtime())
 
         /** Where the running session's GPU feeds come from, for the HUD diagnostics export. */
         @Volatile var sources = ""
