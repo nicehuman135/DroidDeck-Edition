@@ -254,6 +254,9 @@ def pack_digests(root, name):
                 if member.isfile():
                     digests[member.name] = hashlib.sha256(archive.extractfile(member).read()).hexdigest()
     finally:
+        # Tar iteration may stop at its end marker before zstd has finished writing the stream.
+        while process.stdout.read(1024 * 1024):
+            pass
         process.stdout.close()
     if process.wait():
         raise ValueError('Invalid add-on pack ' + name)

@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.droiddeck.launcher.session.GpuStatsComponent
 import com.droiddeck.launcher.session.SessionService
 import com.droiddeck.launcher.session.SessionState
 import com.droiddeck.launcher.wayland.WaylandCompositor
@@ -75,9 +76,9 @@ object PowerManager {
     private const val MAIN_FLOOR = 0.5
     private const val VENDOR_FAN = -100
     private const val STOP_WAIT_S = 6L
-    private const val WATCH_FILE = "/data/local/tmp/ddpw.sh"
-    private const val WATCH_MARKER = "/data/local/tmp/ddpw.m"
-    private const val WATCH_LOOP = "/data/local/tmp/ddpw.w"
+    private const val WATCH_FILE = "/data/local/tmp/ddpw-legion.sh"
+    private const val WATCH_MARKER = "/data/local/tmp/ddpw-legion.m"
+    private const val WATCH_LOOP = "/data/local/tmp/ddpw-legion.w"
 
     val ui = PowerUiState()
 
@@ -697,7 +698,7 @@ object PowerManager {
                 val c = hw.clusters[i]
                 val cur = RealSysFs.read(PowerNodes.curFreq(c.policy))?.toIntOrNull() ?: 0
                 (cur.toDouble() / c.stepsKhz[ceilings[i].coerceIn(0, c.top)]).coerceIn(0.0, 1.0)
-            } else GPU_PRESSURE
+            } else GpuStatsComponent.governorPressure() ?: GPU_PRESSURE
         }
         val fps = if (window.isEmpty()) 0.0 else window.average()
         return AutoSample(fps, late, pressure, ui.live.socC ?: 0.0, ui.live.batteryC)
