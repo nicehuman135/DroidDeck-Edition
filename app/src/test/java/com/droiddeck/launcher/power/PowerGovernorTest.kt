@@ -46,6 +46,18 @@ class PowerGovernorTest {
         assertEquals(listOf(4, 5, 4), g.ceilings.toList())
     }
 
+    @Test fun sustainedLowGpuLoadMakesAutoTryTheGpuBeforeTheCpu() {
+        val cache = GpuPressureCache()
+        cache.record(10L, 100L)
+        cache.record(10L, 600L)
+        val pressure = cache.pressure(600L)!!
+        val g = AutoGovernor(intArrayOf(10, 8), intArrayOf(0, 0))
+        repeat(Bias.COOL.holdSeconds) {
+            g.tick(AutoSample(60.0, 0.0, doubleArrayOf(0.5, pressure), 60.0), 60, Bias.COOL)
+        }
+        assertEquals(listOf(10, 6), g.ceilings.toList())
+    }
+
     @Test fun maxBiasRaisesTwoSteps() {
         val g = AutoGovernor(intArrayOf(10, 10, 8), intArrayOf(0, 0, 0), initial = intArrayOf(4, 4, 4))
         g.tick(AutoSample(40.0, 0.0, doubleArrayOf(0.2, 0.99, 0.3), 60.0), 60, Bias.MAX)

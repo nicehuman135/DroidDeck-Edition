@@ -4,6 +4,7 @@ import io
 import json
 from pathlib import Path, PureWindowsPath
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -67,6 +68,24 @@ class RuntimeInputsTest(unittest.TestCase):
         for prefix, name in runtime.PACKED.items():
             base = self.root / 'app/src/main' / prefix
             self.pack(name, {path.relative_to(base).as_posix(): path.read_bytes() for path in base.rglob('*') if path.is_file()})
+
+    def test_pack_digest_reader_waits_for_decoder_to_finish(self):
+        original_popen = subprocess.Popen
+        program = '''
+import subprocess, sys, time
+data = subprocess.run(['zstd', '-dc', sys.argv[1]], capture_output=True, check=True).stdout
+sys.stdout.buffer.write(data)
+sys.stdout.buffer.flush()
+time.sleep(0.1)
+sys.stdout.buffer.write(b'\\0' * 131072)
+sys.stdout.buffer.flush()
+'''
+
+        def delayed_decoder(command, **kwargs):
+            return original_popen([sys.executable, '-c', program, command[-1]], **kwargs)
+
+        with patch.object(runtime.subprocess, 'Popen', side_effect=delayed_decoder):
+            self.assertIn('droiddeck-upc.exe', runtime.pack_digests(self.root, 'ubisoft'))
 
     @staticmethod
     def in_apk(name):
