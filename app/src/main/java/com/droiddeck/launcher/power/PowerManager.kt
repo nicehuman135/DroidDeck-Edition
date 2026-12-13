@@ -76,9 +76,9 @@ object PowerManager {
     private const val MAIN_FLOOR = 0.5
     private const val VENDOR_FAN = -100
     private const val STOP_WAIT_S = 6L
-    private const val WATCH_FILE = "/data/local/tmp/ddpw.sh"
-    private const val WATCH_MARKER = "/data/local/tmp/ddpw.m"
-    private const val WATCH_LOOP = "/data/local/tmp/ddpw.w"
+    private const val WATCH_FILE = "/data/local/tmp/ddpw-legion.sh"
+    private const val WATCH_MARKER = "/data/local/tmp/ddpw-legion.m"
+    private const val WATCH_LOOP = "/data/local/tmp/ddpw-legion.w"
 
     val ui = PowerUiState()
 
